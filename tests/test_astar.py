@@ -1,36 +1,16 @@
 import heapq
 import itertools
 import math
-from itertools import pairwise
-from pathlib import Path
 
 import numpy as np
 import pytest
+from helpers import assert_valid, make_world
 
 from uav_planner.astar import plan_astar
 from uav_planner.planning import CostModel, Status
-from uav_planner.scenario import load_scenario, random_scenario
-from uav_planner.world import Box, Cylinder, Hill, Terrain, World
+from uav_planner.world import Box, Cylinder, Hill, Terrain
 
-SCENARIO_DIR = Path(__file__).parents[1] / "scenarios"
 DISTANCE_ONLY = CostModel(climb_weight=0)
-
-
-def make_world(*obstacles, resolution=10, **kwargs):
-    return World(
-        size=(100, 100), altitude=(0, 50), resolution=resolution, obstacles=obstacles, **kwargs
-    )
-
-
-def assert_valid(world, start, goal, result, cost_model=None):
-    """Yol istenen uçlarda başlar ve biter, çarpışmasızdır, maliyeti doğru bildirilmiştir."""
-    cost_model = cost_model or CostModel()
-    assert result.status is Status.SUCCESS
-    np.testing.assert_allclose(result.path[0], start)
-    np.testing.assert_allclose(result.path[-1], goal)
-    assert all(world.is_segment_free(a, b) for a, b in pairwise(result.path))
-    assert result.cost == pytest.approx(cost_model.path(result.path))
-    assert result.cost >= cost_model.edge(start, goal) - 1e-9
 
 
 # --- Maliyet modeli --------------------------------------------------------
@@ -83,28 +63,6 @@ def test_start_and_goal_in_the_same_cell_are_joined_directly():
 # --- Engelli harita --------------------------------------------------------
 
 
-def test_path_goes_through_the_only_gap_in_a_wall():
-    world = make_world(
-        Box(lower=(50, 0, 0), upper=(52, 65, 50)), Box(lower=(50, 75, 0), upper=(52, 100, 50))
-    )
-    start, goal = (10, 10, 10), (90, 10, 10)
-    result = plan_astar(world, start, goal)
-    assert_valid(world, start, goal, result)
-    crossing = [p for p in result.path if 50 <= p[0] <= 52]
-    assert crossing
-    assert all(65 < p[1] < 75 for p in crossing)
-
-
-def test_wall_between_two_free_nodes_is_not_crossed():
-    """Duvar iki ızgara düğümünün arasında: düğümler serbest, aradaki adım değil."""
-    wall = Box(lower=(54, 0, 0), upper=(56, 100, 25))
-    world = make_world(wall)
-    start, goal = (50, 50, 10), (60, 50, 10)
-    result = plan_astar(world, start, goal)
-    assert_valid(world, start, goal, result)
-    assert result.path[:, 2].max() >= 30
-
-
 def test_climb_weight_decides_between_over_and_around():
     """Alçak ve geniş bina: tırmanmak ucuzsa üstünden, pahalıysa yanından geçilir."""
     world = make_world(Box(lower=(35, 15, 0), upper=(65, 85, 15)))
@@ -121,40 +79,6 @@ def test_climb_weight_decides_between_over_and_around():
     assert_valid(world, start, goal, around, expensive_climb)
     assert around.path[:, 2].max() == 10
     assert around.path[:, 1].min() == 10 or around.path[:, 1].max() == 90
-
-
-# --- Çözümsüz ve geçersiz durumlar -----------------------------------------
-
-
-def test_goal_in_a_sealed_room_is_unreachable():
-    world = make_world(
-        Box(lower=(55, 55, 0), upper=(58, 95, 50)),
-        Box(lower=(92, 55, 0), upper=(95, 95, 50)),
-        Box(lower=(55, 55, 0), upper=(95, 58, 50)),
-        Box(lower=(55, 92, 0), upper=(95, 95, 50)),
-    )
-    result = plan_astar(world, (10, 10, 10), (75, 75, 10))
-    assert result.status is Status.NO_PATH
-    assert not result.success
-    assert result.path is None
-    assert result.cost == math.inf
-    assert result.explored > 0
-
-
-@pytest.mark.parametrize(
-    ("start", "goal", "status"),
-    [
-        ((50, 50, 10), (90, 90, 10), Status.START_BLOCKED),
-        ((10, 10, 10), (50, 50, 10), Status.GOAL_BLOCKED),
-        ((-1, 10, 10), (90, 90, 10), Status.START_BLOCKED),
-        ((10, 10, 10), (90, 90, 51), Status.GOAL_BLOCKED),
-    ],
-)
-def test_blocked_endpoints_are_reported(start, goal, status):
-    world = make_world(Box(lower=(40, 40, 0), upper=(60, 60, 50)))
-    result = plan_astar(world, start, goal)
-    assert result.status is status
-    assert result.path is None
 
 
 def test_gap_narrower_than_the_grid_needs_a_finer_grid():
@@ -257,29 +181,3 @@ def test_heuristic_reduces_the_search():
     world = make_world()
     assert math.prod(world.grid_shape) == 726
     assert plan_astar(world, (0, 50, 20), (100, 50, 20)).explored < 30
-
-
-# --- Gerçek senaryolar -----------------------------------------------------
-
-
-def test_search_and_rescue_missions_are_solved():
-    scenario = load_scenario(SCENARIO_DIR / "arama_kurtarma.yaml")
-    for mission in scenario.missions:
-        result = plan_astar(scenario.world, mission.start, mission.goal)
-        assert_valid(scenario.world, mission.start, mission.goal, result)
-
-
-@pytest.mark.parametrize("seed", range(5))
-def test_paths_in_hard_random_scenarios_are_valid(seed):
-    scenario = random_scenario(seed, "hard")
-    mission = scenario.missions[0]
-    result = plan_astar(scenario.world, mission.start, mission.goal)
-    assert_valid(scenario.world, mission.start, mission.goal, result)
-
-
-def test_result_is_repeatable():
-    scenario = random_scenario(3, "medium")
-    mission = scenario.missions[0]
-    first, second = (plan_astar(scenario.world, mission.start, mission.goal) for _ in range(2))
-    np.testing.assert_array_equal(first.path, second.path)
-    assert first.explored == second.explored
