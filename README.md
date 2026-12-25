@@ -9,11 +9,11 @@ yaklaşmadan farklı arama noktalarına gider.
 
 ## Durum
 
-Proje geliştirme aşamasında. RRT* henüz yazılmadı, bu yüzden karşılaştırma sonucu da yok.
+Proje geliştirme aşamasında. İki planlayıcı da çalışıyor, sistemli karşılaştırma henüz yapılmadı.
 
 - [x] Dünya modeli, çarpışma kontrolü ve senaryolar
 - [x] A*
-- [ ] RRT*
+- [x] RRT*
 - [ ] Yol yumuşatma
 - [ ] Çoklu İHA
 - [ ] Karşılaştırma
@@ -93,6 +93,33 @@ son parçada gerçek maliyeti aşabilirdi.
 
 Testler, bulunan maliyeti sezgisel kullanmayan ayrı bir Dijkstra uygulamasıyla karşılaştırır.
 
+## RRT*
+
+```python
+from uav_planner.rrt_star import RRTStarConfig, plan_rrt_star
+
+config = RRTStarConfig(max_iterations=3000, step_size=250, goal_bias=0.05)
+result = plan_rrt_star(world, mission.start, mission.goal, config=config, seed=0)
+```
+
+A* ile aynı çarpışma kontrolünü, maliyeti ve sonuç tipini kullanır, ama ızgarası yoktur. Her
+iterasyonda:
+
+1. **Örnekle:** Uçuş hacminden rastgele bir nokta seç. Hedefe ulaşılana kadar `goal_bias`
+   olasılıkla hedefin kendisini seç.
+2. **Adım at:** Ağacın en yakın düğümünden o noktaya en fazla `step_size` kadar ilerle.
+3. **Ebeveyn seç:** Yeni düğümü, yakınındaki düğümlerden kendisini en ucuza getirene bağla.
+4. **Yeniden bağla (rewire):** Yeni düğüm üzerinden daha ucuza gelen komşuları ona taşı.
+
+RRT'de 3. ve 4. adım yoktur, bu yüzden bulunan ilk yol sonradan iyileşmez. RRT*'ta iterasyon
+arttıkça maliyet en iyiye yaklaşır (asimptotik en iyilik). Bunun için yakınlık yarıçapı
+`min(gamma * (ln n / n)^(1/3), step_size)` ile küçülür. `gamma`, Karaman ve Frazzoli'nin verdiği
+alt sınırdan hesaplanır.
+
+En yakın düğüm bütün düğümlere bakılarak bulunur. Zor bir senaryoda bu arama sürenin %9'unu
+(3000 iterasyon) ve %12'sini (10.000 iterasyon) aldı. KD-ağacı en fazla bu payı
+kazandırabileceği için eklenmedi.
+
 ## Sınırlamalar
 
 - Engeller sabittir ve önceden bilinir. Rüzgar ve uçuş dinamiği yoktur.
@@ -104,11 +131,16 @@ Testler, bulunan maliyeti sezgisel kullanmayan ayrı bir Dijkstra uygulamasıyla
 - A* yolu yalnızca ızgara üzerinde en iyidir. Hareket 26 yönle sınırlı olduğu için boş alanda bile
   yol, düz çizgiden en çok yaklaşık %13 uzun olabilir.
 - A*, içine ızgara düğümü düşmeyen dar bir geçidi göremez. Çözünürlüğü artırmak gerekir.
+- RRT*'ın `yol bulunamadı` sonucu yolun olmadığını kanıtlamaz, yalnızca verilen iterasyonda
+  bulunamadığını söyler. Kapalı bir hedefte bütün iterasyonları harcar.
+- RRT* ayarları 1000 x 1000 metrelik haritaya göre seçildi. Başka ölçekte yeniden ayarlanmalıdır.
 
 ## Kaynaklar
 
 - A*: P. E. Hart, N. J. Nilsson, B. Raphael, "A Formal Basis for the Heuristic Determination of
   Minimum Cost Paths", IEEE Transactions on Systems Science and Cybernetics, 1968.
+- RRT*: S. Karaman, E. Frazzoli, "Sampling-based Algorithms for Optimal Motion Planning",
+  The International Journal of Robotics Research, 2011.
 - Kutu kesişimi (slab yöntemi): T. L. Kay, J. T. Kajiya, "Ray Tracing Complex Scenes", SIGGRAPH 1986.
 - Kütüphaneler: NumPy, PyYAML, pytest, Ruff.
 
