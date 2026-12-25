@@ -102,7 +102,6 @@ class Terrain:
         if not (math.isfinite(self.cell_size) and self.cell_size > 0):
             raise ValueError("arazi hücre boyutu pozitif olmalı")
         self.heights.setflags(write=False)
-        self.max_height = float(self.heights.max())
 
     @classmethod
     def from_hills(
@@ -144,6 +143,18 @@ class Terrain:
             + h[i, j + 1] * (1 - fu) * fv
             + h[i + 1, j + 1] * fu * fv
         )
+
+    def highest_between(self, low: FloatArray, high: FloatArray) -> float:
+        """``low``-``high`` dikdörtgenindeki arazi yüksekliği için bir üst sınır.
+
+        Çift doğrusal yüzey, hücresinin köşe yüksekliklerini aşamaz. Bu yüzden
+        dikdörtgenin değdiği hücrelerin köşelerine bakmak yeterlidir.
+        """
+        cell, (nx, ny) = self.cell_size, self.heights.shape
+        i = min(int(low[0] / cell), nx - 2)
+        j = min(int(low[1] / cell), ny - 2)
+        cells = self.heights[i : int(high[0] / cell) + 2, j : int(high[1] / cell) + 2]
+        return float(cells.max())
 
     def min_clearance(self, a: FloatArray, b: FloatArray) -> float:
         """``a``-``b`` doğru parçasının araziden en küçük dikey yüksekliği.
@@ -237,6 +248,13 @@ class World:
         self._cyl_z_min = np.array([o.z_min for o in cylinders], dtype=float) - margin
         self._cyl_z_max = np.array([o.z_max for o in cylinders], dtype=float) + margin
 
+        # Her şişirilmiş engeli çevreleyen kutu, uzaktaki engelleri ucuza elemek için.
+        cyl_radius = np.sqrt(self._cyl_radius_sq)[:, None]
+        cyl_lower = np.column_stack([self._cyl_center - cyl_radius, self._cyl_z_min])
+        cyl_upper = np.column_stack([self._cyl_center + cyl_radius, self._cyl_z_max])
+        self._bounds_lower = np.vstack([self._box_lower, cyl_lower])
+        self._bounds_upper = np.vstack([self._box_upper, cyl_upper])
+
     # --- Çarpışma kontrolü -------------------------------------------------
 
     def in_bounds(self, point: ArrayLike) -> bool:
@@ -265,17 +283,24 @@ class World:
         Parça ``p(t) = a + t*(b - a)``, ``0 <= t <= 1`` olarak yazılır. Her engel
         için parçanın engelin içinde kaldığı ``t`` aralığı bulunur. Bu aralık
         ``[0, 1]`` ile kesişiyorsa çarpışma vardır.
+
+        Kesin hesap pahalıdır. Önce parçayı çevreleyen kutunun, bir engeli çevreleyen
+        kutuya değip değmediğine bakılır. Değmiyorsa çarpışma da olamaz.
         """
         a, b = _as_point(a), _as_point(b)
         # Uçuş hacmi dışbükeydir: iki uç içerideyse aradaki her nokta da içeridedir.
         if not (self.in_bounds(a) and self.in_bounds(b)):
             return False
-        direction = b - a
-        return not (
-            self._hits_box(a, direction)
-            or self._hits_cylinder(a, direction)
-            or self._hits_terrain(a, b)
-        )
+        low, high = np.minimum(a, b), np.maximum(a, b)
+        if ((high >= self._bounds_lower) & (low <= self._bounds_upper)).all(axis=1).any():
+            direction = b - a
+            if self._hits_box(a, direction) or self._hits_cylinder(a, direction):
+                return False
+        if self.terrain is None:
+            return True
+        if low[2] - self.terrain.highest_between(low, high) > self.safety_margin:
+            return True
+        return self.terrain.min_clearance(a, b) > self.safety_margin
 
     def _hits_box(self, a: FloatArray, direction: FloatArray) -> bool:
         enter, leave = _slab_interval(a, direction, self._box_lower, self._box_upper)
@@ -297,13 +322,6 @@ class World:
             leave = np.where(discriminant >= 0, (-qb + root) / qa, -np.inf)
         z_enter, z_leave = _slab_interval(a[2], direction[2], self._cyl_z_min, self._cyl_z_max)
         return _any_overlap(np.maximum(enter, z_enter), np.minimum(leave, z_leave))
-
-    def _hits_terrain(self, a: FloatArray, b: FloatArray) -> bool:
-        if self.terrain is None:
-            return False
-        if min(a[2], b[2]) - self.terrain.max_height > self.safety_margin:
-            return False  # Parça en yüksek tepenin bile üstünde.
-        return self.terrain.min_clearance(a, b) <= self.safety_margin
 
     # --- Izgara ------------------------------------------------------------
 
