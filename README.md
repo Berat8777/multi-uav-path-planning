@@ -9,10 +9,10 @@ yaklaşmadan farklı arama noktalarına gider.
 
 ## Durum
 
-Proje geliştirme aşamasında. Henüz rota planlayıcı yok, bu yüzden karşılaştırma sonucu da yok.
+Proje geliştirme aşamasında. RRT* henüz yazılmadı, bu yüzden karşılaştırma sonucu da yok.
 
 - [x] Dünya modeli, çarpışma kontrolü ve senaryolar
-- [ ] A*
+- [x] A*
 - [ ] RRT*
 - [ ] Yol yumuşatma
 - [ ] Çoklu İHA
@@ -44,15 +44,54 @@ from uav_planner.scenario import load_scenario, random_scenario
 scenario = load_scenario("scenarios/arama_kurtarma.yaml")
 world, mission = scenario.world, scenario.missions[0]
 
-world.is_free(mission.start)                        # True
+world.is_free(mission.start)  # True
 world.is_segment_free(mission.start, mission.goal)  # False: düz çizgi engele çarpıyor
 
-random_scenario(seed=7, difficulty="hard")          # aynı tohum, aynı senaryo
+random_scenario(seed=7, difficulty="hard")  # aynı tohum, aynı senaryo
 ```
 
 `is_segment_free` doğru parçasını örneklemez, kesişimi analitik çözer. Belirli aralıklarla
 nokta sınamak, aralıktan ince bir engeli kaçırabilir. Burada her engel için parçanın engelin
 içinde kaldığı `t` aralığı hesaplanır ve `[0, 1]` ile kesişip kesişmediğine bakılır.
+
+Kesin hesaptan önce, parçayı çevreleyen kutuya değmeyen engeller ucuz bir testle elenir. Bu
+eleme sonucu değiştirmez ve bütün planlayıcılara aynı hızı kazandırır.
+
+## A*
+
+```python
+from uav_planner.astar import plan_astar
+from uav_planner.planning import CostModel
+
+result = plan_astar(world, mission.start, mission.goal, CostModel(climb_weight=1.0))
+result.path  # (n, 3) boyutlu dizi, metre
+```
+
+Her ızgara düğümünün 26 komşusu vardır. Başlangıç ve hedef ızgaraya yuvarlanmaz, bulundukları
+hücrenin köşelerine düz parçalarla bağlanır. İki düğümün serbest olması yetmez, aralarındaki
+adım da `is_segment_free` ile sınanır.
+
+**Maliyet:** `a` noktasından `b` noktasına düz uçuşun maliyeti
+
+```text
+c(a, b) = |b - a| + w * max(0, b_z - a_z)
+```
+
+Tırmanmak enerji harcadığı için ek maliyet getirir, alçalmak getirmez. `w = 1` iken tırmanılan
+her metre, fazladan bir metre düz uçuş sayılır. Bu bir seçimdir, uçak verisinden ölçülmemiştir.
+
+**Sezgisel fonksiyon:** `h(n) = c(n, hedef)`, yani engel yokmuş gibi düz uçuşun maliyeti. Gerçek
+maliyeti iki nedenle aşamaz:
+
+1. Hiçbir yol, iki nokta arasındaki düz çizgiden kısa değildir.
+2. Hiçbir yolun toplam tırmanışı, başlangıç ile hedef arasındaki net yükseklik farkından az değildir.
+
+Aynı iki neden her ara düğüm için de geçerlidir: `h(n) <= c(n, m) + h(m)`. Fonksiyon bu yüzden
+tutarlıdır ve kapatılan bir düğümü yeniden açmak gerekmez. Izgara adımlarını sayan "octile"
+uzaklık daha isabetli bir tahmin verirdi, ama hedef ızgara düğümü olmak zorunda olmadığı için
+son parçada gerçek maliyeti aşabilirdi.
+
+Testler, bulunan maliyeti sezgisel kullanmayan ayrı bir Dijkstra uygulamasıyla karşılaştırır.
 
 ## Sınırlamalar
 
@@ -62,8 +101,14 @@ içinde kaldığı `t` aralığı hesaplanır ve `[0, 1]` ile kesişip kesişmed
 - Arazide pay dikey ölçülür. Dik yamaçta araziye olan gerçek uzaklık paydan küçük olabilir.
 - Rastgele senaryolarda başlangıç ve hedef serbesttir, ama aralarında yol olduğu garanti değildir.
 
+- A* yolu yalnızca ızgara üzerinde en iyidir. Hareket 26 yönle sınırlı olduğu için boş alanda bile
+  yol, düz çizgiden en çok yaklaşık %13 uzun olabilir.
+- A*, içine ızgara düğümü düşmeyen dar bir geçidi göremez. Çözünürlüğü artırmak gerekir.
+
 ## Kaynaklar
 
+- A*: P. E. Hart, N. J. Nilsson, B. Raphael, "A Formal Basis for the Heuristic Determination of
+  Minimum Cost Paths", IEEE Transactions on Systems Science and Cybernetics, 1968.
 - Kutu kesişimi (slab yöntemi): T. L. Kay, J. T. Kajiya, "Ray Tracing Complex Scenes", SIGGRAPH 1986.
 - Kütüphaneler: NumPy, PyYAML, pytest, Ruff.
 
