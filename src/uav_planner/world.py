@@ -15,6 +15,7 @@ Kabuller
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -345,6 +346,13 @@ class World:
         nearest = np.rint((p - self.lower) / self.resolution).astype(int)
         i, j, k = np.minimum(nearest, np.array(self.grid_shape) - 1)
         return int(i), int(j), int(k)
+
+    def surrounding_nodes(self, point: ArrayLike) -> list[GridIndex]:
+        """Noktanın içinde bulunduğu ızgara hücresinin (harita içindeki) köşeleri."""
+        base = np.floor((_as_point(point) - self.lower) / self.resolution).astype(int).tolist()
+        corners = itertools.product(*((b, b + 1) for b in base))
+        shape = self.grid_shape
+        return [c for c in corners if all(i < n for i, n in zip(c, shape, strict=True))]
 
 
 def _as_point(value: ArrayLike) -> FloatArray:

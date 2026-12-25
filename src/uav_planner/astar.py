@@ -45,8 +45,8 @@ def plan_astar(
         (offset, edge((0.0, 0.0, 0.0), tuple(world.resolution * o for o in offset)))
         for offset in _NEIGHBOUR_OFFSETS
     ]
-    start_corners = _surrounding_nodes(world, start_point)
-    goal_corners = set(_surrounding_nodes(world, goal_point))
+    start_corners = world.surrounding_nodes(start_point)
+    goal_corners = set(world.surrounding_nodes(goal_point))
 
     def point_of(node: GridIndex) -> Coordinates:
         if node not in points:
@@ -105,13 +105,6 @@ def plan_astar(
             heapq.heappush(queue, (new_cost + h, h, neighbour))
 
     return PlanResult(Status.NO_PATH, explored=len(closed))
-
-
-def _surrounding_nodes(world: World, point: Coordinates) -> list[GridIndex]:
-    """Noktanın içinde bulunduğu ızgara hücresinin (harita içindeki) köşeleri."""
-    base = np.floor((np.array(point) - world.lower) / world.resolution).astype(int).tolist()
-    corners = itertools.product(*((b, b + 1) for b in base))
-    return [c for c in corners if all(i < n for i, n in zip(c, world.grid_shape, strict=True))]
 
 
 def _backtrack(parent: dict[GridIndex, GridIndex]) -> list[GridIndex]:
