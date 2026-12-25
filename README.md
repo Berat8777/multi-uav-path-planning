@@ -9,15 +9,15 @@ yaklaşmadan farklı arama noktalarına gider.
 
 ## Durum
 
-Proje geliştirme aşamasında. Planlayıcılar ve çoklu İHA çalışıyor, sistemli karşılaştırma henüz
-yapılmadı.
+Planlayıcılar, çoklu İHA ve karşılaştırma tamam. Animasyon ve son düzenleme kaldı.
 
 - [x] Dünya modeli, çarpışma kontrolü ve senaryolar
 - [x] A*
 - [x] RRT*
 - [x] Yol yumuşatma
 - [x] Çoklu İHA
-- [ ] Karşılaştırma
+- [x] Karşılaştırma
+- [ ] Animasyon ve yayın
 
 ## Kurulum
 
@@ -142,16 +142,15 @@ Yay kullanılmasının nedeni, yarıçapının doğrudan İHA'nın dönüş yar�
 
 **Sabit kanatlı bir İHA bu yolu uçabilir mi?** Döner kanatlı bir İHA yerinde dönebilir, sabit
 kanatlı ise `v^2 / (g * tan(yatış))` yarıçapından dar dönemez. 20 m/s hız ve 30 derece yatış için
-sınır 70,6 metredir. Her zorluktan 30 rastgele senaryoda (tohum 1000-1029, senaryo başına bir
-İHA) ölçülen sonuç:
+sınır 70,6 metredir. 120 rastgele senaryoda (tohum 2000-2039) ölçülen sonuç:
 
-| | A* | RRT* |
+| Bulunan yollarda (az / orta / çok engel) | A* | RRT* (3000) |
 |---|---|---|
-| Yumuşatma sonrası çarpışmasız | 90/90 | 90/90 |
-| Bütün dönüşler en az 70,6 m | 63/90 | 79/90 |
-| Ayrıca tırmanış en çok 15 derece | 58/90 | 74/90 |
+| Bütün dönüşler en az 70,6 m | %87,5 / %87,5 / %65,0 | %97,0 / %95,5 / %81,4 |
+| Ayrıca tırmanış en çok 15° | %87,5 / %82,5 / %55,0 | %95,5 / %92,5 / %66,3 |
 
-Yani cevap "çoğu zaman, ama her zaman değil". 15 derecelik tırmanış sınırı bir varsayımdır.
+Yani cevap "çoğu zaman, ama her zaman değil", engel arttıkça da zorlaşıyor. 15 derecelik tırmanış
+sınırı bir varsayımdır.
 
 ## Çoklu İHA
 
@@ -203,6 +202,69 @@ IHA-1'in hedefi dar bir koridorun içindedir, IHA-2 ise aynı koridordan geçmek
 Önce planlanan İHA sonrakini düşünmez ve planı bir daha değişmez. CBS (Conflict-Based Search) gibi
 yöntemler çatışmaları birlikte ele alır ve bu sorunu yaşamaz, ama daha pahalıdır.
 
+## Karşılaştırma
+
+120 rastgele senaryo, üç zorluk seviyesi, her senaryoda bir görev. RRT* her senaryoda 5 tohumla
+çalıştırıldı; parantez içindeki sayı iterasyondur, ± tohumlar arası standart sapmadır.
+
+| Ölçü (az / orta / çok engel) | A* | RRT* (500) | RRT* (3000) |
+|---|---|---|---|
+| Başarı oranı | %100,0 / %100,0 / %100,0 | %100,0 / %99,5 / %93,5 | %100,0 / %100,0 / %99,5 |
+| Ortalama yol uzunluğu (m) | 865 / 857 / 869 | 852 ± 17 / 847 ± 26 / 894 ± 47 | 833 ± 7 / 821 ± 8 / 841 ± 12 |
+| Yumuşatma sonrası uzunluk (m) | 814 / 803 / 819 | 829 ± 10 / 825 ± 16 / 865 ± 33 | 818 ± 3 / 808 ± 5 / 828 ± 10 |
+| Toplam dönüş açısı (°) | 624 / 618 / 535 | 100 ± 30 / 107 ± 33 / 146 ± 57 | 109 ± 33 / 115 ± 35 / 126 ± 37 |
+| Yumuşatma sonrası dönüş (°) | 26 / 39 / 68 | 36 ± 11 / 55 ± 18 / 98 ± 36 | 28 ± 6 / 43 ± 11 / 70 ± 19 |
+| Ortalama süre (s) | 0,13 / 0,13 / 0,13 | 0,05 / 0,05 / 0,05 | 0,34 / 0,36 / 0,37 |
+| En kötü süre (s) | 0,29 / 0,39 / 0,47 | 0,05 / 0,06 / 0,06 | 0,37 / 0,42 / 0,44 |
+
+Uzunluk ve dönüş, yalnızca bütün koşuların çözdüğü senaryolarda (40 / 39 / 31) karşılaştırılır.
+Süreler Intel Core i5-13500H üzerinde, saf Python koduyla, üç ölçümün medyanıdır. Ayrıntılı
+tablolar ve ham veri: [docs/benchmark](docs/benchmark/sonuclar.md).
+
+**Hangisini ne zaman seçerim?**
+
+- **A\*:** Harita biliniyorsa ve ızgara makul boyuttaysa ilk tercihim. 120 senaryonun hepsini çözdü,
+  aynı girdiye hep aynı yolu verir ve yumuşatmadan sonra ortalama en kısa yolu o verir. Ham yolu uzun ve
+  basamaklıdır, yumuşatmadan kullanılmamalıdır.
+- **RRT\* (500 iterasyon):** Çabuk bir ilk yol gerektiğinde. En hızlısıdır, ama çok engelde
+  koşuların bir kısmı yol bulamadı ve yolları daha uzundur.
+- **RRT\* (3000 iterasyon):** Geniş dönüş isteyen sabit kanatlı için. Bu testte ortalamada A*'dan
+  yavaştır. Izgarası olmadığı için çok büyük haritalarda da avantajlı olması beklenir, ama bu
+  burada ölçülmedi.
+
+RRT*'ın süresini iterasyon sayısı belirler, yani süre karşılaştırması bu seçime bağlıdır.
+
+### Izgara çözünürlüğü
+
+![Izgara aralığı küçüldükçe A* süresi artar](docs/benchmark/cozunurluk.png)
+
+Aralığı 20 metreden 10 metreye indirmek düğüm sayısını 7,3 katına, ortalama süreyi yaklaşık 6 katına
+çıkarıyor, yolun maliyetini ise yalnızca %1 kadar azaltıyor (911 -> 904).
+
+### Çoklu İHA
+
+Üç İHA'nın harita ortasında aynı anda kesiştiği görevler, altı öncelik sırasının hepsiyle:
+
+| Ölçü | Az engel | Orta | Çok engel |
+|---|---|---|---|
+| Habersiz planlansa ayrımı bozan senaryo | 32/40 | 31/40 | 28/40 |
+| Habersizken en küçük mesafe | 0,0 m | 0,0 m | 0,0 m |
+| Başarı, varsayılan sıra | 40/40 (%100,0) | 40/40 (%100,0) | 40/40 (%100,0) |
+| Başarı, altı sıranın hepsi | 240/240 (%100,0) | 240/240 (%100,0) | 240/240 (%100,0) |
+| Gerçekleşen en küçük mesafe | 30,0 m | 30,0 m | 30,0 m |
+| Sırayla başarısı değişen senaryo | 0/40 | 0/40 | 0/40 |
+| Sırayla varış süresi değişen senaryo | 21/40 | 25/40 | 24/40 |
+
+Rastgele görevlerde İHA'lar nadiren karşılaştığı için bu görevler ayrıca üretildi. Sıra, varış
+süresini senaryoların yarısından fazlasında değiştirdi, başarıyı ise hiç değiştirmedi: açık alanda
+kaçacak yer var. Başarının değiştiği durum için yukarıdaki dar koridor örneğine bakın.
+
+Ölçümleri yeniden üretmek için (birkaç dakika sürer, bilgisayar boşken çalıştırın):
+
+```powershell
+.venv\Scripts\python benchmarks\run_benchmark.py
+```
+
 ## Sınırlamalar
 
 - Engeller sabittir ve önceden bilinir. Rüzgar ve uçuş dinamiği yoktur.
@@ -234,7 +296,7 @@ yöntemler çatışmaları birlikte ele alır ve bu sorunu yaşamaz, ama daha pa
 - CBS: G. Sharon, R. Stern, A. Felner, N. R. Sturtevant, "Conflict-Based Search for Optimal
   Multi-Agent Pathfinding", Artificial Intelligence, 2015.
 - Kutu kesişimi (slab yöntemi): T. L. Kay, J. T. Kajiya, "Ray Tracing Complex Scenes", SIGGRAPH 1986.
-- Kütüphaneler: NumPy, PyYAML, pytest, Ruff.
+- Kütüphaneler: NumPy, Matplotlib, PyYAML, pytest, Ruff.
 
 ## Lisans
 
