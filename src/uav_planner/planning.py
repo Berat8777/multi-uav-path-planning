@@ -8,7 +8,18 @@ from dataclasses import dataclass
 from enum import Enum
 from itertools import pairwise
 
+import numpy as np
+from numpy.typing import ArrayLike
+
 from uav_planner.world import FloatArray
+
+Coordinates = tuple[float, float, float]
+
+
+def as_coordinates(point: ArrayLike) -> Coordinates:
+    """Noktayı üç Python sayısına çevirir; tekil hesaplarda NumPy dizisinden hızlıdır."""
+    x, y, z = np.asarray(point, dtype=float).tolist()
+    return x, y, z
 
 
 @dataclass(frozen=True)

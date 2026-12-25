@@ -14,10 +14,8 @@ import math
 import numpy as np
 from numpy.typing import ArrayLike
 
-from uav_planner.planning import CostModel, PlanResult, Status
+from uav_planner.planning import Coordinates, CostModel, PlanResult, Status, as_coordinates
 from uav_planner.world import GridIndex, World
-
-Coordinates = tuple[float, float, float]
 
 # Izgarada karşılığı olmayan iki ek düğüm. Gerçek indisler negatif olamaz.
 _START: GridIndex = (-1, -1, -1)
@@ -40,7 +38,7 @@ def plan_astar(
     if not world.is_free(goal):
         return PlanResult(Status.GOAL_BLOCKED)
 
-    start_point, goal_point = _coordinates(start), _coordinates(goal)
+    start_point, goal_point = as_coordinates(start), as_coordinates(goal)
     points: dict[GridIndex, Coordinates] = {_START: start_point, _GOAL: goal_point}
     shape, edge = world.grid_shape, cost_model.edge
     steps = [
@@ -52,7 +50,7 @@ def plan_astar(
 
     def point_of(node: GridIndex) -> Coordinates:
         if node not in points:
-            points[node] = _coordinates(world.index_to_point(node))
+            points[node] = as_coordinates(world.index_to_point(node))
         return points[node]
 
     def neighbours(node: GridIndex):
@@ -121,8 +119,3 @@ def _backtrack(parent: dict[GridIndex, GridIndex]) -> list[GridIndex]:
     while nodes[-1] != _START:
         nodes.append(parent[nodes[-1]])
     return nodes[::-1]
-
-
-def _coordinates(point: ArrayLike) -> Coordinates:
-    x, y, z = np.asarray(point, dtype=float).tolist()
-    return x, y, z
