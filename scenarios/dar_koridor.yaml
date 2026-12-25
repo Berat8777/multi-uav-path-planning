@@ -1,0 +1,17 @@
+# Dar koridor: öncelikli planlamanın sıraya bağlı olduğunu gösterir.
+# IHA-1'in hedefi koridorun içindedir ve varınca orada asılı kalır. Koridor, ikinci bir
+# İHA'nın 30 m uzaktan geçmesine izin vermez. Önce IHA-1 planlanırsa IHA-2'nin yolu kapanır.
+name: dar-koridor
+
+world:
+  size: [500, 400]
+  altitude: [30, 50]
+  resolution: 20
+  safety_margin: 10
+  obstacles:
+    - {type: box, name: guney-duvar, lower: [150, 0, 0], upper: [350, 170, 80]}
+    - {type: box, name: kuzey-duvar, lower: [150, 230, 0], upper: [350, 400, 80]}
+
+uavs:
+  - {name: IHA-1, start: [60, 200, 40], goal: [250, 200, 40]}
+  - {name: IHA-2, start: [60, 120, 40], goal: [440, 200, 40]}

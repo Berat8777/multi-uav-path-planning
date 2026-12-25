@@ -1,0 +1,17 @@
+# Ortak geçit: iki yüksek bina arasındaki tek açıklıktan üç İHA da geçmek zorunda.
+# IHA-2 karşı yönden gelir. Birbirinden habersiz planlanırlarsa geçitte çatışırlar.
+name: ortak-gecit
+
+world:
+  size: [600, 600]
+  altitude: [30, 90]
+  resolution: 20
+  safety_margin: 10
+  obstacles:
+    - {type: box, name: guney-blok, lower: [280, 0, 0], upper: [320, 250, 120]}
+    - {type: box, name: kuzey-blok, lower: [280, 350, 0], upper: [320, 600, 120]}
+
+uavs:
+  - {name: IHA-1, start: [60, 300, 50], goal: [540, 300, 50]}
+  - {name: IHA-2, start: [540, 300, 50], goal: [60, 300, 50]}
+  - {name: IHA-3, start: [130, 130, 50], goal: [470, 470, 50]}
