@@ -14,7 +14,7 @@ Proje geliştirme aşamasında. İki planlayıcı da çalışıyor, sistemli kar
 - [x] Dünya modeli, çarpışma kontrolü ve senaryolar
 - [x] A*
 - [x] RRT*
-- [ ] Yol yumuşatma
+- [x] Yol yumuşatma
 - [ ] Çoklu İHA
 - [ ] Karşılaştırma
 
@@ -120,6 +120,38 @@ En yakın düğüm bütün düğümlere bakılarak bulunur. Zor bir senaryoda bu
 (3000 iterasyon) ve %12'sini (10.000 iterasyon) aldı. KD-ağacı en fazla bu payı
 kazandırabileceği için eklenmedi.
 
+## Yol yumuşatma
+
+```python
+from uav_planner.smoothing import coordinated_turn_radius, smooth_path
+
+radius = coordinated_turn_radius(speed=20, bank_angle=30)  # 70.6 m
+smooth = smooth_path(world, result.path, radius)
+smooth.min_turn_radius, smooth.max_climb_angle
+```
+
+1. **Kestirme:** Yolun noktaları arasından en ucuz çarpışmasız yolu veren alt küme dinamik
+   programlamayla seçilir. A*'ın basamakları burada kaybolur.
+2. **Yuvarlama:** Kalan her köşe, iki parçaya teğet bir çember yayıyla değiştirilir.
+3. **Yeniden kontrol:** Yay köşenin iç tarafından geçer, orada bir engel olabilir. Çarpıyorsa
+   yarıçap %20 küçültülüp yeniden denenir. 1 metreye kadar hiçbir yay sığmazsa köşe keskin
+   kalır ve yarıçapı 0 olarak bildirilir.
+
+Yay kullanılmasının nedeni, yarıçapının doğrudan İHA'nın dönüş yarıçapı olmasıdır.
+
+**Sabit kanatlı bir İHA bu yolu uçabilir mi?** Döner kanatlı bir İHA yerinde dönebilir, sabit
+kanatlı ise `v^2 / (g * tan(yatış))` yarıçapından dar dönemez. 20 m/s hız ve 30 derece yatış için
+sınır 70,6 metredir. Her zorluktan 30 rastgele senaryoda (tohum 1000-1029, senaryo başına bir
+İHA) ölçülen sonuç:
+
+| | A* | RRT* |
+|---|---|---|
+| Yumuşatma sonrası çarpışmasız | 90/90 | 90/90 |
+| Bütün dönüşler en az 70,6 m | 63/90 | 79/90 |
+| Ayrıca tırmanış en çok 15 derece | 58/90 | 74/90 |
+
+Yani cevap "çoğu zaman, ama her zaman değil". 15 derecelik tırmanış sınırı bir varsayımdır.
+
 ## Sınırlamalar
 
 - Engeller sabittir ve önceden bilinir. Rüzgar ve uçuş dinamiği yoktur.
@@ -134,6 +166,9 @@ kazandırabileceği için eklenmedi.
 - RRT*'ın `yol bulunamadı` sonucu yolun olmadığını kanıtlamaz, yalnızca verilen iterasyonda
   bulunamadığını söyler. Kapalı bir hedefte bütün iterasyonları harcar.
 - RRT* ayarları 1000 x 1000 metrelik haritaya göre seçildi. Başka ölçekte yeniden ayarlanmalıdır.
+- Yumuşatma dönüş yarıçapını garanti etmez, sığan en büyük yarıçapı arar ve sonucu bildirir.
+  Sabit kanatlı için kesin çözüm, kısıtı planlamanın içine katmaktır (örneğin Dubins eğrileri).
+- Yaya girerken eğrilik bir anda değişir. Gerçek uçak yatışa geçmek için zamana ihtiyaç duyar.
 
 ## Kaynaklar
 
