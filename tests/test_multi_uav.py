@@ -13,7 +13,6 @@ from uav_planner.multi_uav import (
     Decision,
     Failure,
     FleetConfig,
-    FleetPlan,
     FleetPlanner,
     ReservationTable,
     Trajectory,
@@ -257,7 +256,7 @@ def test_shared_gap_is_crossed_safely_in_every_order(order):
 def test_without_coordination_the_shared_gap_is_a_collision():
     """Senaryonun gerçekten bir çatışma içerdiğini kanıtlar; yoksa üstteki test boşa geçerdi."""
     scenario, planner = shared_gap()
-    alone = FleetPlan(tuple(planner.plan([m]).plans[0] for m in scenario.missions))
+    alone = planner.plan_independently(scenario.missions)
     assert alone.min_separation == pytest.approx(0, abs=1e-6)
     assert sampled_separation(alone.plans) < 1
 

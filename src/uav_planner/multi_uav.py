@@ -283,6 +283,10 @@ class FleetPlanner:
                 table.add(plans[index].trajectory)
         return FleetPlan(tuple(plans[i] for i in range(len(missions))))
 
+    def plan_independently(self, missions: Sequence[Mission]) -> FleetPlan:
+        """Her İHA'yı diğerlerinden habersiz planlar. Karşılaştırma içindir, çarpışabilirler."""
+        return FleetPlan(tuple(self.plan([m]).plans[0] for m in missions))
+
     # --- Kural tabanlı karar katmanı ---------------------------------------
 
     def _plan_with_rules(self, mission: Mission, table: ReservationTable) -> UavPlan:

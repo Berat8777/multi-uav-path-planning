@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import run_benchmark as bench
 
-from uav_planner.multi_uav import FleetPlan, FleetPlanner
+from uav_planner.multi_uav import FleetPlanner
 from uav_planner.scenario import random_scenario
 
 
@@ -121,8 +121,7 @@ def test_single_run_reports_consistent_measurements(algorithm, iterations):
 def test_crossing_missions_really_conflict_without_coordination():
     world = random_scenario(1, "easy").world
     missions = bench.crossing_missions(world, np.random.default_rng(1))
-    planner = FleetPlanner(world)
-    alone = FleetPlan(tuple(planner.plan([m]).plans[0] for m in missions))
+    alone = FleetPlanner(world).plan_independently(missions)
     assert alone.success
     assert alone.min_separation < 30
 

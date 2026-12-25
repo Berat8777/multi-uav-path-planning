@@ -36,7 +36,7 @@ import numpy as np
 
 from uav_planner.astar import plan_astar
 from uav_planner.metrics import path_length, total_turn_angle
-from uav_planner.multi_uav import FleetConfig, FleetPlan, FleetPlanner
+from uav_planner.multi_uav import FleetConfig, FleetPlanner
 from uav_planner.planning import PlanResult
 from uav_planner.rrt_star import RRTStarConfig, plan_rrt_star
 from uav_planner.scenario import DIFFICULTIES, Mission, random_scenario
@@ -220,8 +220,7 @@ def run_fleet(job: tuple[str, int, str]) -> list[Row]:
     if kind == "crossing":
         missions = crossing_missions(scenario.world, np.random.default_rng(seed))
     planner = FleetPlanner(scenario.world, FleetConfig())
-    alone = FleetPlan(tuple(planner.plan([m]).plans[0] for m in missions))
-    plans = {"habersiz": alone}
+    plans = {"habersiz": planner.plan_independently(missions)}
     for order in itertools.permutations(range(len(missions))):
         plans["".join(str(i + 1) for i in order)] = planner.plan(missions, order)
     return [
