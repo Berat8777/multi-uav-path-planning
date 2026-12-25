@@ -9,13 +9,14 @@ yaklaşmadan farklı arama noktalarına gider.
 
 ## Durum
 
-Proje geliştirme aşamasında. İki planlayıcı da çalışıyor, sistemli karşılaştırma henüz yapılmadı.
+Proje geliştirme aşamasında. Planlayıcılar ve çoklu İHA çalışıyor, sistemli karşılaştırma henüz
+yapılmadı.
 
 - [x] Dünya modeli, çarpışma kontrolü ve senaryolar
 - [x] A*
 - [x] RRT*
 - [x] Yol yumuşatma
-- [ ] Çoklu İHA
+- [x] Çoklu İHA
 - [ ] Karşılaştırma
 
 ## Kurulum
@@ -152,6 +153,56 @@ sınır 70,6 metredir. Her zorluktan 30 rastgele senaryoda (tohum 1000-1029, sen
 
 Yani cevap "çoğu zaman, ama her zaman değil". 15 derecelik tırmanış sınırı bir varsayımdır.
 
+## Çoklu İHA
+
+```python
+from uav_planner.multi_uav import FleetConfig, FleetPlanner
+
+planner = FleetPlanner(world, FleetConfig(speed=20, min_separation=30))
+fleet = planner.plan(scenario.missions, order=(0, 1, 2))
+fleet.success, fleet.min_separation
+[(p.name, p.decision.value, p.log) for p in fleet.plans]
+```
+
+**Öncelikli planlama:** İHA'lar sırayla planlanır. Planlanan her İHA'nın konumu zamanla birlikte
+ayrılır ve sonrakiler için hareketli bir engele dönüşür.
+
+**Zaman-uzay A\*:** Durum artık yalnızca konum değil, (düğüm, zaman) ikilisidir. 26 komşuya ek
+olarak yerinde beklemek de bir hamledir. Sezgisel fonksiyon, diğer İHA'lar yokmuş gibi hedeften
+geriye doğru hesaplanan gerçek maliyettir. Diğer İHA'lar yolu ancak uzatabileceği için bu değer
+gerçek maliyeti aşmaz.
+
+**Ayrım kontrolü:** İki İHA'nın bağıl konumu hamle boyunca doğrusal değişir, en yakın oldukları an
+formülle bulunur. Yalnızca adım başlarına bakmak yetmezdi: yer değiştiren iki İHA adım başlarında
+uzaktır ama yolda çarpışır.
+
+**Kurallar:** Rota bulunamazsa nedenine göre bir kural uygulanır ve yeniden denenir. Her karar
+nedeniyle birlikte kaydedilir.
+
+| Neden | Kural |
+|---|---|
+| Kalkış noktası dolu | Boşalana kadar yerde bekle |
+| Rota yok | Diğerleri varana kadar yerde bekle, yine yoksa hedef irtifasını değiştir |
+| Hedefte başka bir İHA asılı | Hedef irtifasını değiştir (beklemek işe yaramaz) |
+| Engeller hedefi kapatıyor veya seçenek kalmadı | Geri dön: görev iptal, üste kal |
+
+`scenarios/ortak_gecit.yaml` içinde üç İHA tek bir açıklıktan geçmek zorundadır. Birbirinden
+habersiz planlandıklarında en küçük mesafe 0 m, yani çarpışırlar. Rezervasyonla, altı öncelik
+sırasının hepsinde üçü de hedefine varır ve mesafe 30 metrenin altına inmez.
+
+### Bilinen zayıflık: sıraya bağlılık
+
+Öncelikli planlama, çözüm varken onu bulamayabilir. `scenarios/dar_koridor.yaml` bunu gösterir.
+IHA-1'in hedefi dar bir koridorun içindedir, IHA-2 ise aynı koridordan geçmek zorundadır.
+
+| Sıra | IHA-1 | IHA-2 |
+|---|---|---|
+| Önce IHA-1 | Hedefine varır | Koridor kapandığı için geri döner |
+| Önce IHA-2 | Hedefine varır | Hedefine varır |
+
+Önce planlanan İHA sonrakini düşünmez ve planı bir daha değişmez. CBS (Conflict-Based Search) gibi
+yöntemler çatışmaları birlikte ele alır ve bu sorunu yaşamaz, ama daha pahalıdır.
+
 ## Sınırlamalar
 
 - Engeller sabittir ve önceden bilinir. Rüzgar ve uçuş dinamiği yoktur.
@@ -169,6 +220,9 @@ Yani cevap "çoğu zaman, ama her zaman değil". 15 derecelik tırmanış sını
 - Yumuşatma dönüş yarıçapını garanti etmez, sığan en büyük yarıçapı arar ve sonucu bildirir.
   Sabit kanatlı için kesin çözüm, kısıtı planlamanın içine katmaktır (örneğin Dubins eğrileri).
 - Yaya girerken eğrilik bir anda değişir. Gerçek uçak yatışa geçmek için zamana ihtiyaç duyar.
+- Çoklu İHA döner kanatlı kabul edilir: havada asılı bekleyebilir ve dikey uçabilir.
+- Çoklu İHA rotaları yumuşatılmaz. Yumuşatma zamanlamayı değiştirir, ayrımın yeniden sınanması gerekir.
+- Bütün planlar kalkıştan önce yapılır. Uçuş sırasında yeniden planlama yoktur.
 
 ## Kaynaklar
 
@@ -176,6 +230,9 @@ Yani cevap "çoğu zaman, ama her zaman değil". 15 derecelik tırmanış sını
   Minimum Cost Paths", IEEE Transactions on Systems Science and Cybernetics, 1968.
 - RRT*: S. Karaman, E. Frazzoli, "Sampling-based Algorithms for Optimal Motion Planning",
   The International Journal of Robotics Research, 2011.
+- Öncelikli planlama ve zaman-uzay A*: D. Silver, "Cooperative Pathfinding", AIIDE, 2005.
+- CBS: G. Sharon, R. Stern, A. Felner, N. R. Sturtevant, "Conflict-Based Search for Optimal
+  Multi-Agent Pathfinding", Artificial Intelligence, 2015.
 - Kutu kesişimi (slab yöntemi): T. L. Kay, J. T. Kajiya, "Ray Tracing Complex Scenes", SIGGRAPH 1986.
 - Kütüphaneler: NumPy, PyYAML, pytest, Ruff.
 
