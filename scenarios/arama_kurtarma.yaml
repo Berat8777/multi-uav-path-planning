@@ -1,0 +1,31 @@
+# Arama kurtarma: üç İHA güneybatıdaki üsten kalkıp ayrı arama noktalarına gider.
+# Birim metredir. z, yerden değil haritanın sıfır düzleminden ölçülür.
+name: arama-kurtarma
+
+world:
+  size: [1000, 1000]        # x (doğu), y (kuzey)
+  altitude: [30, 150]       # en düşük ve en yüksek irtifa
+  resolution: 20            # A* ızgara aralığı
+  safety_margin: 10         # her engelin etrafına eklenen pay
+
+  terrain:
+    cell_size: 25
+    base: 0
+    hills:
+      - {center: [700, 300], height: 110, sigma: 90}
+      - {center: [250, 700], height: 80, sigma: 80}
+
+  obstacles:
+    # z_max yazılmayan silindirin üstünden geçilemez.
+    - {type: cylinder, name: hastane-heliport, center: [500, 500], radius: 90}
+    - {type: cylinder, name: enkaz-sahasi, center: [820, 650], radius: 60, z_max: 90}
+    - {type: box, name: konut-1, lower: [220, 180, 0], upper: [300, 280, 90]}
+    - {type: box, name: konut-2, lower: [360, 240, 0], upper: [430, 330, 120]}
+    - {type: box, name: konut-3, lower: [120, 380, 0], upper: [210, 460, 70]}
+    - {type: box, name: kule, lower: [440, 700, 0], upper: [500, 760, 160]}
+    - {type: box, name: depo, lower: [620, 760, 0], upper: [740, 830, 60]}
+
+uavs:
+  - {name: IHA-1, start: [60, 60, 50], goal: [880, 900, 60]}
+  - {name: IHA-2, start: [60, 140, 50], goal: [320, 920, 80]}
+  - {name: IHA-3, start: [140, 60, 50], goal: [920, 420, 90]}
