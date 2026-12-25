@@ -1,26 +1,29 @@
-# Çoklu İHA için 3 boyutlu rota planlama
+# 3D path planning for multiple UAVs
 
-Yasak bölge, bina ve arazi içeren 3 boyutlu bir haritada birden fazla İHA'ya çarpışmasız rota
-planlayan bir simülasyon. A* ve RRT* sıfırdan yazıldı ve aynı koşullarda karşılaştırıldı.
+🇹🇷 [Türkçe oku](README.tr.md)
 
-![Üç İHA engellerin arasından arama noktalarına uçuyor](docs/arama_kurtarma.gif)
+A simulation that plans collision-free routes for several UAVs on a 3D map with no-fly zones,
+buildings and terrain. A* and RRT* are written from scratch and compared under the same conditions.
 
-*Arama kurtarma senaryosu. Gri kutular bina, kırmızı alanlar uçuşa yasak bölge, yeşil tepeler
-arazi. Soldaki 3 boyutlu görünümde yollar engellerin önüne çizilir; gerçek geçiş yerleri için
-sağdaki üstten görünüme bakın.*
+![Three UAVs flying between obstacles to their search points](docs/arama_kurtarma.gif)
 
-**Öne çıkan sonuçlar**
+*Search and rescue scenario. Gray boxes are buildings, red areas are no-fly zones, green hills are
+terrain. In the 3D view on the left, paths are drawn in front of obstacles; see the top view on the
+right for where they actually pass. Figure labels, code comments and program output are in Turkish.*
 
-- A*, 120 rastgele senaryonun hepsini çözdü. 3000 iterasyonlu RRT*, 600 koşunun 599'unu çözdü.
-- Yumuşatmadan önce RRT* daha kısa yol verir, yumuşatmadan sonra A*. [Karşılaştırma](#karşılaştırma)
-- Üç İHA'nın harita ortasında kesiştiği 120 görevin 91'inde, birbirinden habersiz planlanan İHA'lar
-  30 metrelik ayrımı bozuyor. Zaman-uzay rezervasyonuyla, altı öncelik sırasının hepsinde herkes
-  hedefine varıyor ve mesafe 30 metrenin altına inmiyor.
-- Yöntemin başarısız olduğu durum da depoda: [sıraya bağlılık](#bilinen-zayıflık-sıraya-bağlılık).
+**Key results**
 
-## Kurulum ve çalıştırma
+- A* solved all 120 random scenarios. RRT* with 3000 iterations solved 599 of 600 runs.
+- RRT* gives the shorter path before smoothing, A* after smoothing. [Comparison](#comparison)
+- In 91 of 120 missions where three UAVs cross at the center of the map, UAVs planned without
+  knowledge of each other break the 30 m separation. With space-time reservation, every UAV reaches
+  its goal in all six priority orders and the distance never drops below 30 m.
+- The case where the method fails is also in the repo:
+  [order dependence](#known-weakness-order-dependence).
 
-Python 3.11 veya üstü gerekir. Komutlar Windows PowerShell içindir.
+## Setup and usage
+
+Requires Python 3.11 or later. The commands are for Windows PowerShell.
 
 ```powershell
 git clone https://github.com/Berat8777/coklu-iha-rota-planlama.git
@@ -29,102 +32,104 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-Yukarıdaki animasyonu üretmek için:
+To generate the animation above:
 
 ```powershell
 .venv\Scripts\python -m uav_planner scenarios/arama_kurtarma.yaml --gif outputs/demo.gif
 ```
 
-Testler ve karşılaştırma ölçümleri (ölçümler birkaç dakika sürer, bilgisayar boşken çalıştırın):
+Tests and benchmark (the benchmark takes a few minutes; run it while the computer is idle):
 
 ```powershell
 .venv\Scripts\python -m pytest
 .venv\Scripts\python benchmarks/run_benchmark.py
 ```
 
-## Problem ve senaryo
+## Problem and scenarios
 
-Üç İHA bir arama kurtarma görevinde farklı arama noktalarına gider. Her birinin rotası:
+Three UAVs fly to different search points in a search and rescue mission. Each route must:
 
-- binalardan, uçuşa yasak bölgelerden ve araziden en az 10 m uzak durmalı,
-- en düşük ve en yüksek irtifa arasında kalmalı,
-- diğer İHA'larla arasında her an en az 30 m bırakmalı,
-- kısa olmalı ve gereksiz tırmanmamalı.
+- stay at least 10 m away from buildings, no-fly zones and terrain,
+- stay between the minimum and maximum altitude,
+- keep at least 30 m from the other UAVs at all times,
+- be short and avoid unnecessary climbing.
 
-| Senaryo | Ne gösterir? |
+| Scenario | What does it show? |
 |---|---|
-| [arama_kurtarma.yaml](scenarios/arama_kurtarma.yaml) | Arazi, bina ve yasak bölge arasında üç farklı görev |
-| [ortak_gecit.yaml](scenarios/ortak_gecit.yaml) | Üç İHA'nın tek bir açıklıkta karşılaşması |
-| [dar_koridor.yaml](scenarios/dar_koridor.yaml) | Öncelikli planlamanın başarısız olabildiği durum |
+| [arama_kurtarma.yaml](scenarios/arama_kurtarma.yaml) | Search and rescue: three missions among terrain, buildings and no-fly zones |
+| [ortak_gecit.yaml](scenarios/ortak_gecit.yaml) | Shared gap: three UAVs meeting at a single opening |
+| [dar_koridor.yaml](scenarios/dar_koridor.yaml) | Narrow corridor: a case where prioritized planning can fail |
 
-## Karşılaştırma
+## Comparison
 
-120 rastgele senaryo, üç zorluk seviyesi, her senaryoda bir görev. RRT* her senaryoda 5 tohumla
-çalıştırıldı; parantez içindeki sayı iterasyondur, ± tohumlar arası standart sapmadır.
+120 random scenarios, three difficulty levels, one mission per scenario. RRT* was run with 5 seeds
+per scenario; the number in parentheses is the iteration count, and ± is the standard deviation
+across seeds.
 
-| Ölçü (az / orta / çok engel) | A* | RRT* (500) | RRT* (3000) |
+| Metric (few / medium / many obstacles) | A* | RRT* (500) | RRT* (3000) |
 |---|---|---|---|
-| Başarı oranı | %100,0 / %100,0 / %100,0 | %100,0 / %99,5 / %93,5 | %100,0 / %100,0 / %99,5 |
-| Ortalama yol uzunluğu (m) | 865 / 857 / 869 | 852 ± 17 / 847 ± 26 / 894 ± 47 | 833 ± 7 / 821 ± 8 / 841 ± 12 |
-| Yumuşatma sonrası uzunluk (m) | 814 / 803 / 819 | 829 ± 10 / 825 ± 16 / 865 ± 33 | 818 ± 3 / 808 ± 5 / 828 ± 10 |
-| Toplam dönüş açısı (°) | 624 / 618 / 535 | 100 ± 30 / 107 ± 33 / 146 ± 57 | 109 ± 33 / 115 ± 35 / 126 ± 37 |
-| Yumuşatma sonrası dönüş (°) | 26 / 39 / 68 | 36 ± 11 / 55 ± 18 / 98 ± 36 | 28 ± 6 / 43 ± 11 / 70 ± 19 |
-| Ortalama süre (s) | 0,13 / 0,13 / 0,13 | 0,05 / 0,05 / 0,05 | 0,34 / 0,36 / 0,37 |
-| En kötü süre (s) | 0,29 / 0,39 / 0,47 | 0,05 / 0,06 / 0,06 | 0,37 / 0,42 / 0,44 |
+| Success rate | 100.0% / 100.0% / 100.0% | 100.0% / 99.5% / 93.5% | 100.0% / 100.0% / 99.5% |
+| Mean path length (m) | 865 / 857 / 869 | 852 ± 17 / 847 ± 26 / 894 ± 47 | 833 ± 7 / 821 ± 8 / 841 ± 12 |
+| Length after smoothing (m) | 814 / 803 / 819 | 829 ± 10 / 825 ± 16 / 865 ± 33 | 818 ± 3 / 808 ± 5 / 828 ± 10 |
+| Total turning angle (°) | 624 / 618 / 535 | 100 ± 30 / 107 ± 33 / 146 ± 57 | 109 ± 33 / 115 ± 35 / 126 ± 37 |
+| Turning after smoothing (°) | 26 / 39 / 68 | 36 ± 11 / 55 ± 18 / 98 ± 36 | 28 ± 6 / 43 ± 11 / 70 ± 19 |
+| Mean time (s) | 0.13 / 0.13 / 0.13 | 0.05 / 0.05 / 0.05 | 0.34 / 0.36 / 0.37 |
+| Worst time (s) | 0.29 / 0.39 / 0.47 | 0.05 / 0.06 / 0.06 | 0.37 / 0.42 / 0.44 |
 
-Uzunluk ve dönüş, yalnızca bütün koşuların çözdüğü senaryolarda (40 / 39 / 31) karşılaştırılır.
-Süreler Intel Core i5-13500H üzerinde, saf Python koduyla, üç ölçümün medyanıdır. Ayrıntılı
-tablolar ve ham veri: [docs/benchmark](docs/benchmark/sonuclar.md).
+Length and turning are compared only on scenarios solved by every run (40 / 39 / 31). Times are the
+median of three measurements on an Intel Core i5-13500H with pure Python code. Detailed tables and
+raw data (in Turkish): [docs/benchmark](docs/benchmark/sonuclar.md).
 
-**Hangisini ne zaman seçerim?**
+**Which one would I choose, and when?**
 
-- **A\*:** Harita biliniyorsa ve ızgara makul boyuttaysa ilk tercihim. 120 senaryonun hepsini çözdü,
-  aynı girdiye hep aynı yolu verir ve yumuşatmadan sonra ortalama en kısa yolu o verir. Ham yolu uzun ve
-  basamaklıdır, yumuşatmadan kullanılmamalıdır.
-- **RRT\* (500 iterasyon):** Çabuk bir ilk yol gerektiğinde. En hızlısıdır, ama çok engelde
-  koşuların bir kısmı yol bulamadı ve yolları daha uzundur.
-- **RRT\* (3000 iterasyon):** Geniş dönüş isteyen sabit kanatlı için. Bu testte ortalamada A*'dan
-  yavaştır. Izgarası olmadığı için çok büyük haritalarda da avantajlı olması beklenir, ama bu
-  burada ölçülmedi.
+- **A\*:** My first choice when the map is known and the grid has a reasonable size. It solved all
+  120 scenarios, always returns the same path for the same input, and gives the shortest path on
+  average after smoothing. Its raw path is long and jagged and should not be used without smoothing.
+- **RRT\* (500 iterations):** When a quick first path is needed. It is the fastest, but with many
+  obstacles some runs found no path, and its paths are longer.
+- **RRT\* (3000 iterations):** For a fixed-wing UAV that needs wide turns. In this test it is slower
+  than A* on average. Since it has no grid, it should also have an advantage on very large maps, but
+  that was not measured here.
 
-RRT*'ın süresini iterasyon sayısı belirler, yani süre karşılaştırması bu seçime bağlıdır.
+The running time of RRT* is set by the iteration count, so the time comparison depends on that choice.
 
-### Izgara çözünürlüğü
+### Grid resolution
 
-![Izgara aralığı küçüldükçe A* süresi artar](docs/benchmark/cozunurluk.png)
+![A* running time grows as the grid spacing shrinks](docs/benchmark/cozunurluk.png)
 
-Aralığı 20 metreden 10 metreye indirmek düğüm sayısını 7,3 katına, ortalama süreyi yaklaşık 6 katına
-çıkarıyor, yolun maliyetini ise yalnızca %1 kadar azaltıyor (911 -> 904).
+Reducing the spacing from 20 m to 10 m increases the number of nodes by a factor of 7.3 and the mean
+time by a factor of about 6, while lowering the path cost by only about 1% (911 -> 904).
 
-### Çoklu İHA sonuçları
+### Multi-UAV results
 
-Üç İHA'nın harita ortasında aynı anda kesiştiği görevler, altı öncelik sırasının hepsiyle:
+Missions where three UAVs cross at the center of the map at the same time, in all six priority orders:
 
-| Ölçü | Az engel | Orta | Çok engel |
+| Metric | Few obstacles | Medium | Many obstacles |
 |---|---|---|---|
-| Habersiz planlansa ayrımı bozan senaryo | 32/40 | 31/40 | 28/40 |
-| Habersizken en küçük mesafe | 0,0 m | 0,0 m | 0,0 m |
-| Başarı, varsayılan sıra | 40/40 (%100,0) | 40/40 (%100,0) | 40/40 (%100,0) |
-| Başarı, altı sıranın hepsi | 240/240 (%100,0) | 240/240 (%100,0) | 240/240 (%100,0) |
-| Gerçekleşen en küçük mesafe | 30,0 m | 30,0 m | 30,0 m |
-| Sırayla başarısı değişen senaryo | 0/40 | 0/40 | 0/40 |
-| Sırayla varış süresi değişen senaryo | 21/40 | 25/40 | 24/40 |
+| Scenarios that would break separation if planned independently | 32/40 | 31/40 | 28/40 |
+| Minimum distance when planned independently | 0.0 m | 0.0 m | 0.0 m |
+| Success, default order | 40/40 (100.0%) | 40/40 (100.0%) | 40/40 (100.0%) |
+| Success, all six orders | 240/240 (100.0%) | 240/240 (100.0%) | 240/240 (100.0%) |
+| Actual minimum distance | 30.0 m | 30.0 m | 30.0 m |
+| Scenarios where the order changes success | 0/40 | 0/40 | 0/40 |
+| Scenarios where the order changes arrival time | 21/40 | 25/40 | 24/40 |
 
-Rastgele görevlerde İHA'lar nadiren karşılaştığı için bu görevler ayrıca üretildi. Sıra, varış
-süresini senaryoların yarısından fazlasında değiştirdi, başarıyı ise hiç değiştirmedi: açık alanda
-kaçacak yer var. Başarının değiştiği durum için [dar koridor örneğine](#bilinen-zayıflık-sıraya-bağlılık) bakın.
+These missions were generated separately because UAVs rarely meet in random missions. The order
+changed the arrival time in more than half of the scenarios but never changed success: in open space
+there is room to get out of the way. For a case where success does change, see the
+[narrow corridor example](#known-weakness-order-dependence).
 
-## Nasıl çalışıyor?
+## How does it work?
 
-### Dünya modeli
+### World model
 
-| Öğe | Gösterim | Güvenlik payı |
+| Element | Representation | Safety margin |
 |---|---|---|
-| Bina | Eksenlere paralel kutu | Her yönde |
-| Uçuşa yasak bölge | Dik silindir, üst sınırı isteğe bağlı | Yarıçapta ve yükseklikte |
-| Arazi | Yükseklik haritası, çift doğrusal enterpolasyon | Dikey (yerden en az yükseklik) |
+| Building | Axis-aligned box | In every direction |
+| No-fly zone | Vertical cylinder, optional upper limit | In radius and height |
+| Terrain | Height map, bilinear interpolation | Vertical (minimum height above ground) |
 
-Bütün planlayıcılar çarpışmayı aynı iki fonksiyonla sorar:
+All planners check collisions through the same two functions:
 
 ```python
 from uav_planner.scenario import load_scenario, random_scenario
@@ -133,17 +138,18 @@ scenario = load_scenario("scenarios/arama_kurtarma.yaml")
 world, mission = scenario.world, scenario.missions[0]
 
 world.is_free(mission.start)  # True
-world.is_segment_free(mission.start, mission.goal)  # False: düz çizgi engele çarpıyor
+world.is_segment_free(mission.start, mission.goal)  # False: the straight line hits an obstacle
 
-random_scenario(seed=7, difficulty="hard")  # aynı tohum, aynı senaryo
+random_scenario(seed=7, difficulty="hard")  # same seed, same scenario
 ```
 
-`is_segment_free` doğru parçasını örneklemez, kesişimi analitik çözer. Belirli aralıklarla
-nokta sınamak, aralıktan ince bir engeli kaçırabilir. Burada her engel için parçanın engelin
-içinde kaldığı `t` aralığı hesaplanır ve `[0, 1]` ile kesişip kesişmediğine bakılır.
+`is_segment_free` does not sample the segment; it solves the intersection analytically. Testing
+points at fixed intervals can miss an obstacle thinner than the interval. Here, for each obstacle,
+the `t` interval in which the segment lies inside the obstacle is computed and checked for overlap
+with `[0, 1]`.
 
-Kesin hesaptan önce, parçayı çevreleyen kutuya değmeyen engeller ucuz bir testle elenir. Bu
-eleme sonucu değiştirmez ve bütün planlayıcılara aynı hızı kazandırır.
+Before the exact computation, a cheap test discards obstacles that do not touch the bounding box of
+the segment. This does not change the result and speeds up all planners equally.
 
 ### A*
 
@@ -152,34 +158,35 @@ from uav_planner.astar import plan_astar
 from uav_planner.planning import CostModel
 
 result = plan_astar(world, mission.start, mission.goal, CostModel(climb_weight=1.0))
-result.path  # (n, 3) boyutlu dizi, metre
+result.path  # array of shape (n, 3), meters
 ```
 
-Her ızgara düğümünün 26 komşusu vardır. Başlangıç ve hedef ızgaraya yuvarlanmaz, bulundukları
-hücrenin köşelerine düz parçalarla bağlanır. İki düğümün serbest olması yetmez, aralarındaki
-adım da `is_segment_free` ile sınanır.
+Each grid node has 26 neighbors. The start and goal are not rounded to the grid; they are connected
+to the corners of their cells with straight segments. It is not enough for two nodes to be free: the
+step between them is also tested with `is_segment_free`.
 
-**Maliyet:** `a` noktasından `b` noktasına düz uçuşun maliyeti
+**Cost:** the cost of flying straight from point `a` to point `b` is
 
 ```text
 c(a, b) = |b - a| + w * max(0, b_z - a_z)
 ```
 
-Tırmanmak enerji harcadığı için ek maliyet getirir, alçalmak getirmez. `w = 1` iken tırmanılan
-her metre, fazladan bir metre düz uçuş sayılır. Bu bir seçimdir, uçak verisinden ölçülmemiştir.
+Climbing adds cost because it uses energy; descending does not. With `w = 1`, every meter climbed
+counts as one extra meter of straight flight. This is a design choice, not a value measured from
+aircraft data.
 
-**Sezgisel fonksiyon:** `h(n) = c(n, hedef)`, yani engel yokmuş gibi düz uçuşun maliyeti. Gerçek
-maliyeti iki nedenle aşamaz:
+**Heuristic:** `h(n) = c(n, goal)`, the cost of flying straight as if there were no obstacles. It can
+never exceed the true cost, for two reasons:
 
-1. Hiçbir yol, iki nokta arasındaki düz çizgiden kısa değildir.
-2. Hiçbir yolun toplam tırmanışı, başlangıç ile hedef arasındaki net yükseklik farkından az değildir.
+1. No path is shorter than the straight line between two points.
+2. The total climb of any path is at least the net height difference between start and goal.
 
-Aynı iki neden her ara düğüm için de geçerlidir: `h(n) <= c(n, m) + h(m)`. Fonksiyon bu yüzden
-tutarlıdır ve kapatılan bir düğümü yeniden açmak gerekmez. Izgara adımlarını sayan "octile"
-uzaklık daha isabetli bir tahmin verirdi, ama hedef ızgara düğümü olmak zorunda olmadığı için
-son parçada gerçek maliyeti aşabilirdi.
+The same two reasons hold for every intermediate node: `h(n) <= c(n, m) + h(m)`. The heuristic is
+therefore consistent, and a closed node never has to be reopened. The "octile" distance, which counts
+grid steps, would be a tighter estimate, but since the goal does not have to be a grid node, it could
+exceed the true cost on the last segment.
 
-Testler, bulunan maliyeti sezgisel kullanmayan ayrı bir Dijkstra uygulamasıyla karşılaştırır.
+The tests compare the resulting cost with a separate Dijkstra implementation that uses no heuristic.
 
 ### RRT*
 
@@ -190,25 +197,24 @@ config = RRTStarConfig(max_iterations=3000, step_size=250, goal_bias=0.05)
 result = plan_rrt_star(world, mission.start, mission.goal, config=config, seed=0)
 ```
 
-A* ile aynı çarpışma kontrolünü, maliyeti ve sonuç tipini kullanır, ama ızgarası yoktur. Her
-iterasyonda:
+It uses the same collision checking, cost and result type as A*, but has no grid. In each iteration:
 
-1. **Örnekle:** Uçuş hacminden rastgele bir nokta seç. Hedefe ulaşılana kadar `goal_bias`
-   olasılıkla hedefin kendisini seç.
-2. **Adım at:** Ağacın en yakın düğümünden o noktaya en fazla `step_size` kadar ilerle.
-3. **Ebeveyn seç:** Yeni düğümü, yakınındaki düğümlerden kendisini en ucuza getirene bağla.
-4. **Yeniden bağla (rewire):** Yeni düğüm üzerinden daha ucuza gelen komşuları ona taşı.
+1. **Sample:** Pick a random point in the flight volume. Until the goal is reached, pick the goal
+   itself with probability `goal_bias`.
+2. **Steer:** Move from the nearest node of the tree toward that point by at most `step_size`.
+3. **Choose parent:** Connect the new node to the nearby node that reaches it at the lowest cost.
+4. **Rewire:** Move neighbors to the new node if they become cheaper through it.
 
-RRT'de 3. ve 4. adım yoktur, bu yüzden bulunan ilk yol sonradan iyileşmez. RRT*'ta iterasyon
-arttıkça maliyet en iyiye yaklaşır (asimptotik en iyilik). Bunun için yakınlık yarıçapı
-`min(gamma * (ln n / n)^(1/3), step_size)` ile küçülür. `gamma`, Karaman ve Frazzoli'nin verdiği
-alt sınırdan hesaplanır.
+RRT has no steps 3 and 4, so the first path it finds never improves. In RRT*, the cost approaches the
+optimum as iterations increase (asymptotic optimality). For this, the neighborhood radius shrinks as
+`min(gamma * (ln n / n)^(1/3), step_size)`. `gamma` is computed from the lower bound given by Karaman
+and Frazzoli.
 
-En yakın düğüm bütün düğümlere bakılarak bulunur. Zor bir senaryoda bu arama sürenin %9'unu
-(3000 iterasyon) ve %12'sini (10.000 iterasyon) aldı. KD-ağacı en fazla bu payı
-kazandırabileceği için eklenmedi.
+The nearest node is found by checking all nodes. In a hard scenario this search took 9% of the time
+(3000 iterations) and 12% (10,000 iterations). A KD-tree was not added because it could save at most
+that share.
 
-### Yol yumuşatma
+### Path smoothing
 
 ```python
 from uav_planner.smoothing import coordinated_turn_radius, smooth_path
@@ -218,28 +224,28 @@ smooth = smooth_path(world, result.path, radius)
 smooth.min_turn_radius, smooth.max_climb_angle
 ```
 
-1. **Kestirme:** Yolun noktaları arasından en ucuz çarpışmasız yolu veren alt küme dinamik
-   programlamayla seçilir. A*'ın basamakları burada kaybolur.
-2. **Yuvarlama:** Kalan her köşe, iki parçaya teğet bir çember yayıyla değiştirilir.
-3. **Yeniden kontrol:** Yay köşenin iç tarafından geçer, orada bir engel olabilir. Çarpıyorsa
-   yarıçap %20 küçültülüp yeniden denenir. 1 metreye kadar hiçbir yay sığmazsa köşe keskin
-   kalır ve yarıçapı 0 olarak bildirilir.
+1. **Shortcutting:** Dynamic programming selects the subset of path points that gives the cheapest
+   collision-free path. This is where the jagged steps of A* disappear.
+2. **Rounding:** Each remaining corner is replaced by a circular arc tangent to both segments.
+3. **Rechecking:** The arc passes on the inside of the corner, where there may be an obstacle. If it
+   collides, the radius is reduced by 20% and tried again. If no arc fits down to 1 meter, the corner
+   stays sharp and its radius is reported as 0.
 
-Yay kullanılmasının nedeni, yarıçapının doğrudan İHA'nın dönüş yarıçapı olmasıdır.
+Arcs are used because their radius is directly the turning radius of the UAV.
 
-**Sabit kanatlı bir İHA bu yolu uçabilir mi?** Döner kanatlı bir İHA yerinde dönebilir, sabit
-kanatlı ise `v^2 / (g * tan(yatış))` yarıçapından dar dönemez. 20 m/s hız ve 30 derece yatış için
-sınır 70,6 metredir. 120 rastgele senaryoda (tohum 2000-2039) ölçülen sonuç:
+**Can a fixed-wing UAV fly this path?** A rotary-wing UAV can turn in place, but a fixed-wing one
+cannot turn tighter than `v^2 / (g * tan(bank))`. For 20 m/s and a 30 degree bank, the limit is
+70.6 meters. Measured on 120 random scenarios (seeds 2000-2039):
 
-| Bulunan yollarda (az / orta / çok engel) | A* | RRT* (3000) |
+| Among the paths found (few / medium / many obstacles) | A* | RRT* (3000) |
 |---|---|---|
-| Bütün dönüşler en az 70,6 m | %87,5 / %87,5 / %65,0 | %97,0 / %95,5 / %81,4 |
-| Ayrıca tırmanış en çok 15° | %87,5 / %82,5 / %55,0 | %95,5 / %92,5 / %66,3 |
+| All turns at least 70.6 m | 87.5% / 87.5% / 65.0% | 97.0% / 95.5% / 81.4% |
+| Climb also at most 15° | 87.5% / 82.5% / 55.0% | 95.5% / 92.5% / 66.3% |
 
-Yani cevap "çoğu zaman, ama her zaman değil", engel arttıkça da zorlaşıyor. 15 derecelik tırmanış
-sınırı bir varsayımdır.
+So the answer is "usually, but not always", and it gets harder as obstacles increase. The 15 degree
+climb limit is an assumption.
 
-### Çoklu İHA
+### Multiple UAVs
 
 ```python
 from uav_planner.multi_uav import FleetConfig, FleetPlanner
@@ -250,107 +256,111 @@ fleet.success, fleet.min_separation
 [(p.name, p.decision.value, p.log) for p in fleet.plans]
 ```
 
-**Öncelikli planlama:** İHA'lar sırayla planlanır. Planlanan her İHA'nın konumu zamanla birlikte
-ayrılır ve sonrakiler için hareketli bir engele dönüşür.
+**Prioritized planning:** UAVs are planned one after another. The position of each planned UAV is
+reserved over time and becomes a moving obstacle for the ones after it.
 
-**Zaman-uzay A\*:** Durum artık yalnızca konum değil, (düğüm, zaman) ikilisidir. 26 komşuya ek
-olarak yerinde beklemek de bir hamledir. Sezgisel fonksiyon, diğer İHA'lar yokmuş gibi hedeften
-geriye doğru hesaplanan gerçek maliyettir. Diğer İHA'lar yolu ancak uzatabileceği için bu değer
-gerçek maliyeti aşmaz.
+**Space-time A\*:** The state is no longer just a position but a (node, time) pair. In addition to the
+26 neighbors, waiting in place is also a move. The heuristic is the true cost computed backward from
+the goal as if the other UAVs did not exist. Since other UAVs can only make a path longer, this value
+never exceeds the true cost.
 
-**Ayrım kontrolü:** İki İHA'nın bağıl konumu hamle boyunca doğrusal değişir, en yakın oldukları an
-formülle bulunur. Yalnızca adım başlarına bakmak yetmezdi: yer değiştiren iki İHA adım başlarında
-uzaktır ama yolda çarpışır.
+**Separation check:** The relative position of two UAVs changes linearly during a move, so the moment
+they are closest is found with a formula. Checking only the start of each step would not be enough:
+two UAVs swapping places are far apart at the start of each step but collide on the way.
 
-**Kurallar:** Rota bulunamazsa nedenine göre bir kural uygulanır ve yeniden denenir. Her karar
-nedeniyle birlikte kaydedilir.
+**Rules:** If no route is found, a rule is applied depending on the reason, and planning is retried.
+Every decision is recorded together with its reason.
 
-| Neden | Kural |
+| Reason | Rule |
 |---|---|
-| Kalkış noktası dolu | Boşalana kadar yerde bekle |
-| Rota yok | Diğerleri varana kadar yerde bekle, yine yoksa hedef irtifasını değiştir |
-| Hedefte başka bir İHA asılı | Hedef irtifasını değiştir (beklemek işe yaramaz) |
-| Engeller hedefi kapatıyor veya seçenek kalmadı | Geri dön: görev iptal, üste kal |
+| Takeoff point is occupied | Wait on the ground until it is free |
+| No route | Wait on the ground until the others arrive; if there is still none, change the goal altitude |
+| Another UAV is hovering at the goal | Change the goal altitude (waiting does not help) |
+| Obstacles block the goal, or no options are left | Return: cancel the mission and stay at base |
 
-`scenarios/ortak_gecit.yaml` içinde üç İHA tek bir açıklıktan geçmek zorundadır. Birbirinden
-habersiz planlandıklarında en küçük mesafe 0 m, yani çarpışırlar. Rezervasyonla, altı öncelik
-sırasının hepsinde üçü de hedefine varır ve mesafe 30 metrenin altına inmez.
+In `scenarios/ortak_gecit.yaml`, three UAVs have to pass through a single opening. When planned
+without knowledge of each other, their minimum distance is 0 m, so they collide. With reservation, all
+three reach their goals in all six priority orders and the distance never drops below 30 meters.
 
-![Habersiz ve rezervasyonlu planın karşılaştırması](docs/once_sonra.png)
+![Comparison of the independent plan and the plan with reservation](docs/once_sonra.png)
 
-#### Bilinen zayıflık: sıraya bağlılık
+#### Known weakness: order dependence
 
-Öncelikli planlama, çözüm varken onu bulamayabilir. `scenarios/dar_koridor.yaml` bunu gösterir.
-IHA-1'in hedefi dar bir koridorun içindedir, IHA-2 ise aynı koridordan geçmek zorundadır.
+Prioritized planning may fail to find a solution even when one exists. `scenarios/dar_koridor.yaml`
+shows this. The goal of IHA-1 is inside a narrow corridor, and IHA-2 has to pass through the same
+corridor. (IHA is Turkish for UAV.)
 
-| Sıra | IHA-1 | IHA-2 |
+| Order | IHA-1 | IHA-2 |
 |---|---|---|
-| Önce IHA-1 | Hedefine varır | Koridor kapandığı için geri döner |
-| Önce IHA-2 | Hedefine varır | Hedefine varır |
+| IHA-1 first | Reaches its goal | Returns because the corridor is blocked |
+| IHA-2 first | Reaches its goal | Reaches its goal |
 
-Önce planlanan İHA sonrakini düşünmez ve planı bir daha değişmez. CBS (Conflict-Based Search) gibi
-yöntemler çatışmaları birlikte ele alır ve bu sorunu yaşamaz, ama daha pahalıdır.
+The UAV planned first does not consider the next one, and its plan never changes afterward. Methods
+such as CBS (Conflict-Based Search) handle conflicts jointly and do not have this problem, but they
+are more expensive.
 
-## Depo yapısı
+## Repository structure
 
 ```text
 src/uav_planner/
-  world.py         harita, engeller, arazi ve çarpışma kontrolü
-  scenario.py      YAML okuma ve rastgele senaryo üretimi
-  planning.py      ortak maliyet modeli ve sonuç tipi
-  astar.py         26 komşulu A*
+  world.py         map, obstacles, terrain and collision checking
+  scenario.py      YAML loading and random scenario generation
+  planning.py      shared cost model and result type
+  astar.py         26-neighbor A*
   rrt_star.py      RRT*
-  smoothing.py     kestirme ve köşe yuvarlama
-  multi_uav.py     zaman-uzay rezervasyonu ve kural katmanı
-  metrics.py       yol uzunluğu ve dönüş açısı
-  visualize.py     animasyon ve karşılaştırma görseli
-scenarios/         YAML senaryolar
-benchmarks/        karşılaştırma betiği
-docs/              görseller, sonuç tabloları ve ham veri
-tests/             testler
+  smoothing.py     shortcutting and corner rounding
+  multi_uav.py     space-time reservation and rule layer
+  metrics.py       path length and turning angle
+  visualize.py     animation and comparison figure
+scenarios/         YAML scenarios
+benchmarks/        benchmark script
+docs/              figures, result tables and raw data
+tests/             tests
 ```
 
-## Sınırlamalar
+## Limitations
 
-- Engeller sabittir ve önceden bilinir. Rüzgar ve uçuş dinamiği yoktur.
-- Kutular yalnızca eksenlere paralel olabilir.
-- Kutunun köşelerinde güvenlik payı gereğinden biraz fazla yer kapatır.
-- Arazide pay dikey ölçülür. Dik yamaçta araziye olan gerçek uzaklık paydan küçük olabilir.
-- Rastgele senaryolarda başlangıç ve hedef serbesttir, ama aralarında yol olduğu garanti değildir.
+- Obstacles are static and known in advance. There is no wind and no flight dynamics.
+- Boxes can only be axis-aligned.
+- At box corners, the safety margin blocks slightly more space than necessary.
+- The terrain margin is measured vertically. On a steep slope, the true distance to the terrain can be
+  smaller than the margin.
+- In random scenarios the start and goal are free, but a path between them is not guaranteed.
+- The A* path is optimal only on the grid. Because motion is limited to 26 directions, even in empty
+  space the path can be up to about 13% longer than the straight line.
+- A* cannot see a narrow gap that contains no grid node. The resolution has to be increased.
+- When RRT* reports that no path was found, this does not prove that none exists, only that it was not
+  found within the given iterations. For an enclosed goal it uses up all iterations.
+- The RRT* settings were chosen for a 1000 x 1000 meter map and must be tuned again for other scales.
+- Smoothing does not guarantee the turning radius; it looks for the largest radius that fits and
+  reports the result. The exact solution for fixed-wing UAVs is to include the constraint in planning
+  (for example with Dubins curves).
+- Curvature changes instantly when entering an arc. A real aircraft needs time to bank.
+- In the multi-UAV part, UAVs are assumed to be rotary-wing: they can hover and fly vertically.
+- Multi-UAV routes are not smoothed. Smoothing changes the timing, so separation would have to be
+  checked again.
+- All plans are made before takeoff. There is no replanning during flight.
 
-- A* yolu yalnızca ızgara üzerinde en iyidir. Hareket 26 yönle sınırlı olduğu için boş alanda bile
-  yol, düz çizgiden en çok yaklaşık %13 uzun olabilir.
-- A*, içine ızgara düğümü düşmeyen dar bir geçidi göremez. Çözünürlüğü artırmak gerekir.
-- RRT*'ın `yol bulunamadı` sonucu yolun olmadığını kanıtlamaz, yalnızca verilen iterasyonda
-  bulunamadığını söyler. Kapalı bir hedefte bütün iterasyonları harcar.
-- RRT* ayarları 1000 x 1000 metrelik haritaya göre seçildi. Başka ölçekte yeniden ayarlanmalıdır.
-- Yumuşatma dönüş yarıçapını garanti etmez, sığan en büyük yarıçapı arar ve sonucu bildirir.
-  Sabit kanatlı için kesin çözüm, kısıtı planlamanın içine katmaktır (örneğin Dubins eğrileri).
-- Yaya girerken eğrilik bir anda değişir. Gerçek uçak yatışa geçmek için zamana ihtiyaç duyar.
-- Çoklu İHA döner kanatlı kabul edilir: havada asılı bekleyebilir ve dikey uçabilir.
-- Çoklu İHA rotaları yumuşatılmaz. Yumuşatma zamanlamayı değiştirir, ayrımın yeniden sınanması gerekir.
-- Bütün planlar kalkıştan önce yapılır. Uçuş sırasında yeniden planlama yoktur.
+## Next steps
 
-## Sonraki adımlar
+- CBS, or a layer on top that tries different orders, to remove the order dependence
+- Including turn and climb limits in planning (Dubins curves for fixed-wing UAVs)
+- Smoothing multi-UAV routes and checking separation again
+- Replanning during flight (for example D* Lite) and moving obstacles
+- V formation with a leader-follower approach
 
-- Sıraya bağlılığı gidermek için CBS veya farklı sıraları deneyen bir üst katman
-- Dönüş ve tırmanış sınırlarını planlamanın içine katmak (sabit kanatlı için Dubins eğrileri)
-- Çoklu İHA rotalarını, ayrımı yeniden sınayarak yumuşatmak
-- Uçuş sırasında yeniden planlama (örneğin D* Lite) ve hareketli engeller
-- Lider-takipçi ile V dizilimi
-
-## Kaynaklar
+## References
 
 - A*: P. E. Hart, N. J. Nilsson, B. Raphael, "A Formal Basis for the Heuristic Determination of
   Minimum Cost Paths", IEEE Transactions on Systems Science and Cybernetics, 1968.
 - RRT*: S. Karaman, E. Frazzoli, "Sampling-based Algorithms for Optimal Motion Planning",
   The International Journal of Robotics Research, 2011.
-- Öncelikli planlama ve zaman-uzay A*: D. Silver, "Cooperative Pathfinding", AIIDE, 2005.
+- Prioritized planning and space-time A*: D. Silver, "Cooperative Pathfinding", AIIDE, 2005.
 - CBS: G. Sharon, R. Stern, A. Felner, N. R. Sturtevant, "Conflict-Based Search for Optimal
   Multi-Agent Pathfinding", Artificial Intelligence, 2015.
-- Kutu kesişimi (slab yöntemi): T. L. Kay, J. T. Kajiya, "Ray Tracing Complex Scenes", SIGGRAPH 1986.
-- Kütüphaneler: NumPy, Matplotlib, PyYAML, pytest, Ruff.
+- Box intersection (slab method): T. L. Kay, J. T. Kajiya, "Ray Tracing Complex Scenes", SIGGRAPH 1986.
+- Libraries: NumPy, Matplotlib, PyYAML, pytest, Ruff.
 
-## Lisans
+## License
 
 [MIT](LICENSE)
