@@ -26,8 +26,8 @@ right for where they actually pass. Figure labels, code comments and program out
 Requires Python 3.11 or later. The commands are for Windows PowerShell.
 
 ```powershell
-git clone https://github.com/Berat8777/coklu-iha-rota-planlama.git
-cd coklu-iha-rota-planlama
+git clone https://github.com/Berat8777/multi-uav-path-planning.git
+cd multi-uav-path-planning
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```

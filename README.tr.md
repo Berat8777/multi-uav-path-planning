@@ -25,8 +25,8 @@ sağdaki üstten görünüme bakın.*
 Python 3.11 veya üstü gerekir. Komutlar Windows PowerShell içindir.
 
 ```powershell
-git clone https://github.com/Berat8777/coklu-iha-rota-planlama.git
-cd coklu-iha-rota-planlama
+git clone https://github.com/Berat8777/multi-uav-path-planning.git
+cd multi-uav-path-planning
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
