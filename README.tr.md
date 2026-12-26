@@ -2,6 +2,8 @@
 
 🇬🇧 [Read in English](README.md)
 
+[![CI](https://github.com/Berat8777/multi-uav-path-planning/actions/workflows/ci.yml/badge.svg)](https://github.com/Berat8777/multi-uav-path-planning/actions/workflows/ci.yml)
+
 Yasak bölge, bina ve arazi içeren 3 boyutlu bir haritada birden fazla İHA'ya çarpışmasız rota
 planlayan bir simülasyon. A* ve RRT* sıfırdan yazıldı ve aynı koşullarda karşılaştırıldı.
 
@@ -23,6 +25,7 @@ sağdaki üstten görünüme bakın.*
 ## Kurulum ve çalıştırma
 
 Python 3.11 veya üstü gerekir. Komutlar Windows PowerShell içindir.
+Linux ve macOS'ta `.venv\Scripts\python` yerine `.venv/bin/python` yazın.
 
 ```powershell
 git clone https://github.com/Berat8777/multi-uav-path-planning.git

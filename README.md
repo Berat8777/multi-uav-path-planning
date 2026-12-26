@@ -2,6 +2,8 @@
 
 🇹🇷 [Türkçe oku](README.tr.md)
 
+[![CI](https://github.com/Berat8777/multi-uav-path-planning/actions/workflows/ci.yml/badge.svg)](https://github.com/Berat8777/multi-uav-path-planning/actions/workflows/ci.yml)
+
 A simulation that plans collision-free routes for several UAVs on a 3D map with no-fly zones,
 buildings and terrain. A* and RRT* are written from scratch and compared under the same conditions.
 
@@ -24,6 +26,7 @@ right for where they actually pass. Figure labels, code comments and program out
 ## Setup and usage
 
 Requires Python 3.11 or later. The commands are for Windows PowerShell.
+On Linux and macOS, write `.venv/bin/python` instead of `.venv\Scripts\python`.
 
 ```powershell
 git clone https://github.com/Berat8777/multi-uav-path-planning.git
